@@ -118,7 +118,7 @@ function sourceSummary(input,selection) {
   const paths=new Set();
   const totals={}, components={compiler:{},bytecode:{},stdlib:{}};
   for(const f of report.files) {
-    if(!/^src\/(compiler|bytecode|stdlib)\/[a-z_]+\.panack$/.test(f.path) || paths.has(f.path) || !hash(f.hash) || !Array.isArray(f.exclusions)) throw new Error('Invalid source file');
+    if(!/^src\/(compiler|bytecode|stdlib)\/[a-z_][a-z0-9_]*(?:\/[a-z_][a-z0-9_]*)*\.panack$/.test(f.path) || paths.has(f.path) || !hash(f.hash) || !Array.isArray(f.exclusions)) throw new Error('Invalid source file');
     paths.add(f.path);
     const rows={lines:Object.values(f.lines || {}),functions:f.functions?.map(i=>i.state),branches:f.branches?.map(i=>i.state)};
     if(Object.keys(f.lines || {}).some(n=>! /^[1-9][0-9]*$/.test(n))) throw new Error('Invalid source line');
@@ -145,10 +145,20 @@ function sourceSummary(input,selection) {
     const sum=kinds[kind] || {total:0,covered:0,unavailable:0,zero:0},m=report.components?.[name]?.[kind];
     checkTotals(m,sum);
   }
-  const ids=['scope',...report.manifest.units.map(n=>'unit:'+n),...report.manifest.functional.map(n=>'functional:'+n),...report.manifest.compiler];
-  if(!Array.isArray(report.sessions) || report.sessions.length!==1+report.manifest.units?.length+report.manifest.functional?.length+report.manifest.compiler?.length ||
+  const batch=report.manifest.stdlibBatch;
+  const additional=batch ? batch.cases : [];
+  if(batch && (batch.schema!==1 || !Array.isArray(additional) || !additional.length || additional.length>256 ||
+      additional.some(c=>typeof c?.id!=='string' || !/^[a-z][a-z0-9-]*$/.test(c.id)) ||
+      new Set(additional.map(c=>c.id)).size!==additional.length || !Array.isArray(batch.modules) ||
+      JSON.stringify([...batch.modules].sort())!==JSON.stringify(report.manifest.eligible.filter(p=>p.startsWith('src/stdlib/')).sort()))) throw Error('Invalid stdlib collection scope');
+  const ids=['scope',...report.manifest.units.map(n=>'unit:'+n),...report.manifest.functional.map(n=>'functional:'+n),...report.manifest.compiler,...additional.map(c=>'stdlib:'+c.id)];
+  if(!Array.isArray(report.sessions) || report.sessions.length!==ids.length ||
       new Set(report.sessions.map(s=>s.id)).size!==report.sessions.length || new Set(report.sessions.map(s=>s.nonce)).size!==report.sessions.length ||
       report.sessions.some(s=>!ids.includes(s.id) || ! /^[a-f0-9]{32}$/.test(s.nonce) || !hash(s.artifact) || !hash(s.inventory) || !Number.isSafeInteger(s.executions) || s.executions<1)) throw new Error('Incomplete source collection');
+  for(const c of additional) {
+    const executions=c.entry==='packages/http/src/routed_socket_test.panack' ? 39 : c.fixture==='tcp_server' ? (c.mode==='stream'?2:3) : 1;
+    if(report.sessions.find(s=>s.id==='stdlib:'+c.id)?.executions!==executions) throw Error('Incomplete stdlib execution tree');
+  }
   return report;
 }
 function buildDual(nativeInput,sourceInput,output,nativeSelection,sourceSelection) {

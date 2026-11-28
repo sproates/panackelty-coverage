@@ -210,3 +210,17 @@ test('malformed, stale, incomplete or dishonest source summaries cannot replace 
   client.paginate=async()=>{throw Object.assign(Error('forbidden'),{status:403});};
   await assert.rejects(select(client,'source'),/forbidden/);
 });
+
+test('stdlib publication requires every session and exact child counts',t=>{
+  const {source,report}=sourceFixture(t);
+  report.files[0].path='src/stdlib/network/tcp/async.panack';
+  report.manifest.eligible=[report.files[0].path];
+  const empty=report.components.stdlib;report.components.stdlib=report.components.compiler;report.components.compiler=empty;
+  report.manifest.stdlibBatch={schema:1,modules:report.manifest.eligible,cases:[{id:'tcp',fixture:'tcp_server',mode:'bounded'}]};
+  report.sessions.push({...report.sessions[0],id:'stdlib:tcp',nonce:'2'.repeat(32),executions:3});
+  function write(r){r.manifestHash=createHash('sha256').update(JSON.stringify(r.manifest)).digest('hex');fs.writeFileSync(path.join(source,'summary.json'),JSON.stringify(r));}
+  write(report);assert.equal(sourceSummary(source,sourceSelection).sessions.length,2);
+  for(const mutate of [r=>r.sessions.pop(),r=>r.sessions.push(r.sessions[1]),r=>r.sessions[1].executions=2,r=>r.sessions[1].executions=4,r=>r.sessions[1].nonce=r.sessions[0].nonce,r=>r.files[0].path='src/stdlib/../secret.panack',r=>r.manifest.stdlibBatch.modules=[]]) {
+    const changed=structuredClone(report);mutate(changed);write(changed);assert.throws(()=>sourceSummary(source,sourceSelection));
+  }
+});
