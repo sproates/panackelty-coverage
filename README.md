@@ -83,3 +83,9 @@ Do not rerun an old production preparation: duplicate `github-pages` artifacts i
 one run can make deploy-pages reject ambiguous artifact selection.
 
 The report landing page and detailed reports use the main website’s always-visible primary navigation and further-reading footer. The landing page also uses the editorial exploration links. Presentation identity includes these changes, allowing a chrome-only refresh without regenerating coverage.
+
+The source manifest may include the reviewed stdlib contract batch. Publication
+requires every declared case exactly once and its expected handler/child execution
+count. Nested stdlib module paths are supported without allowing traversal.
+Subprocess measurement exclusions remain visible in the report; successful
+standalone tests are separate evidence, not manufactured source hits.
